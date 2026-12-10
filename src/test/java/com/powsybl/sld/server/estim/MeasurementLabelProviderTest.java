@@ -13,6 +13,7 @@ import com.powsybl.iidm.network.*;
 import com.powsybl.iidm.network.extensions.*;
 import com.powsybl.sld.layout.LayoutParameters;
 import com.powsybl.sld.library.SldComponentLibrary;
+import com.powsybl.sld.library.SldComponentTypeName;
 import com.powsybl.sld.model.coordinate.Direction;
 import com.powsybl.sld.model.graphs.VoltageLevelInfos;
 import com.powsybl.sld.model.nodes.BusNode;
@@ -148,18 +149,18 @@ class MeasurementLabelProviderTest {
 
     private static Stream<Arguments> provideMeasurementOrdering() {
         return Stream.of(
-                Arguments.of(Direction.TOP, false, List.of("10.0", "11.0", "12.0", "13.0", "?", "225.1")),
-                Arguments.of(Direction.BOTTOM, true, List.of("10.0", "11.0", "12.0", "13.0", "?", "225.1")),
-                Arguments.of(Direction.BOTTOM, false, List.of("225.1", "?", "13.0", "12.0", "11.0", "10.0")),
-                Arguments.of(null, false, List.of("10.0", "11.0", "12.0", "13.0", "?", "225.1"))
+                Arguments.of(Direction.TOP, false, List.of("10.0", "13.0", "11.0", "?", "225.1")),
+                Arguments.of(Direction.BOTTOM, true, List.of("10.0", "13.0", "11.0", "?", "225.1")),
+                Arguments.of(Direction.BOTTOM, false, List.of("225.1", "?", "11.0", "13.0", "10.0")),
+                Arguments.of(null, false, List.of("10.0", "13.0", "11.0", "?", "225.1"))
         );
     }
 
     private static Stream<Arguments> provideBranchMeasurementOrdering() {
         return Stream.of(
-                Arguments.of(Direction.TOP, false, List.of("10.0", "11.0", "16.0", "?", "225.1")),
-                Arguments.of(Direction.BOTTOM, true, List.of("10.0", "11.0", "16.0", "?", "225.1")),
-                Arguments.of(Direction.BOTTOM, false, List.of("225.1", "?", "16.0", "11.0", "10.0"))
+                Arguments.of(Direction.TOP, false, List.of("10.0", "16.0", "11.0", "?", "225.1")),
+                Arguments.of(Direction.BOTTOM, true, List.of("10.0", "16.0", "11.0", "?", "225.1")),
+                Arguments.of(Direction.BOTTOM, false, List.of("225.1", "?", "11.0", "16.0", "10.0"))
         );
     }
 
@@ -189,17 +190,16 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5)
+        assertThat(actualFeederInfos).hasSize(4)
                 .filteredOn(feederInfo -> !(feederInfo instanceof MeasurementFeederInfo))
-                .hasSize(3)
+                .hasSize(2)
                 .allSatisfy(feederInfo -> assertThat(feederInfo).isExactlyInstanceOf(ValueFeederInfo.class))
                 .extracting("componentType", "rightLabel", "userDefinedId")
                 .contains(
             tuple("ARROW_ACTIVE", Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT), null),
-            tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null),
-            tuple("VALUE_CURRENT", Optional.of(TERMINAL_I + " " + CURRENT_UNIT), null)
+            tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null)
         );
-        assertMissingMeasurements(actualFeederInfos, "? MW", "? Mvar");
+        assertMissingMeasurements(actualFeederInfos, List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), "? MW", "? Mvar");
     }
 
     @Test
@@ -212,21 +212,20 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5)
+        assertThat(actualFeederInfos).hasSize(4)
                 .filteredOn(feederInfo -> feederInfo instanceof ValueFeederInfo && !(feederInfo instanceof MeasurementFeederInfo))
-                .hasSize(3)
+                .hasSize(2)
                 .extracting("componentType", "rightLabel", "userDefinedId")
                 .contains(
             tuple("ARROW_ACTIVE", Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT), null),
-            tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null),
-            tuple("VALUE_CURRENT", Optional.of(TERMINAL_I + " " + CURRENT_UNIT), null)
+            tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null)
         );
         assertThat(actualFeederInfos).filteredOn(MeasurementFeederInfo.class::isInstance)
                 .hasSize(2)
                 .extracting("componentType", "rightLabel", "isValid", "isCritical", "isMissing")
                 .containsExactly(
-            tuple("VALUE_CURRENT", Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT), true, false, false),
-            tuple("VALUE_CURRENT", Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT), false, true, false)
+            tuple("ARROW_ACTIVE", Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT), true, false, false),
+            tuple("ARROW_REACTIVE", Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT), false, true, false)
         );
     }
 
@@ -240,21 +239,20 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5)
+        assertThat(actualFeederInfos).hasSize(4)
                 .filteredOn(feederInfo -> feederInfo instanceof ValueFeederInfo && !(feederInfo instanceof MeasurementFeederInfo))
-                .hasSize(3)
+                .hasSize(2)
                 .extracting("componentType", "rightLabel", "userDefinedId")
                 .contains(
                         tuple("ARROW_ACTIVE", Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT), null),
-                        tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null),
-                        tuple("VALUE_CURRENT", Optional.of(TERMINAL_I + " " + CURRENT_UNIT), null)
+                        tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null)
         );
         assertThat(actualFeederInfos).filteredOn(MeasurementFeederInfo.class::isInstance)
                 .hasSize(2)
                 .extracting("componentType", "rightLabel", "isValid", "isCritical", "isMissing")
                 .containsExactly(
-                        tuple("VALUE_CURRENT", Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT), true, false, false),
-                        tuple("VALUE_CURRENT", Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT), false, false, false)
+                        tuple("ARROW_ACTIVE", Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT), true, false, false),
+                        tuple("ARROW_REACTIVE", Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT), false, false, false)
         );
     }
 
@@ -278,7 +276,7 @@ class MeasurementLabelProviderTest {
                         tuple("ARROW_ACTIVE", Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT), null),
                         tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null)
         );
-        assertMissingMeasurements(actualFeederInfos, "? MW", "? Mvar");
+        assertMissingMeasurements(actualFeederInfos, List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), "? MW", "? Mvar");
     }
 
     @ParameterizedTest
@@ -305,8 +303,8 @@ class MeasurementLabelProviderTest {
                 .hasSize(2)
                 .extracting("componentType", "rightLabel", "isValid", "isCritical", "isMissing")
                 .containsExactly(
-                        tuple("VALUE_CURRENT", Optional.of(measurementP + " " + ACTIVE_POWER_UNIT), isValid, isCritical, false),
-                        tuple("VALUE_CURRENT", Optional.of(measurementQ + " " + REACTIVE_POWER_UNIT), isValid, isCritical, false)
+                        tuple("ARROW_ACTIVE", Optional.of(measurementP + " " + ACTIVE_POWER_UNIT), isValid, isCritical, false),
+                        tuple("ARROW_REACTIVE", Optional.of(measurementQ + " " + REACTIVE_POWER_UNIT), isValid, isCritical, false)
                 );
     }
 
@@ -321,17 +319,16 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5)
+        assertThat(actualFeederInfos).hasSize(4)
                 .filteredOn(feederInfo -> !(feederInfo instanceof MeasurementFeederInfo))
-                .hasSize(3)
+                .hasSize(2)
                 .allSatisfy(feederInfo -> assertThat(feederInfo).isExactlyInstanceOf(ValueFeederInfo.class))
                 .extracting("componentType", "rightLabel", "userDefinedId")
                 .contains(
                 tuple("ARROW_ACTIVE", Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT), null),
-                tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null),
-                tuple("VALUE_CURRENT", Optional.of(TERMINAL_I + " " + CURRENT_UNIT), null)
+                tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null)
         );
-        assertMissingMeasurements(actualFeederInfos, "? MW", "? Mvar");
+        assertMissingMeasurements(actualFeederInfos, List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), "? MW", "? Mvar");
     }
 
     @ParameterizedTest
@@ -346,21 +343,20 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5)
+        assertThat(actualFeederInfos).hasSize(4)
                 .filteredOn(feederInfo -> feederInfo instanceof ValueFeederInfo && !(feederInfo instanceof MeasurementFeederInfo))
-                .hasSize(3)
+                .hasSize(2)
                 .extracting("componentType", "rightLabel", "userDefinedId")
                 .contains(
             tuple("ARROW_ACTIVE", Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT), null),
-            tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null),
-            tuple("VALUE_CURRENT", Optional.of(TERMINAL_I + " " + CURRENT_UNIT), null)
+            tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null)
         );
         assertThat(actualFeederInfos).filteredOn(MeasurementFeederInfo.class::isInstance)
                 .hasSize(2)
                 .extracting("componentType", "rightLabel", "isValid", "isCritical", "isMissing")
                 .containsExactly(
-            tuple("VALUE_CURRENT", Optional.of(measurementP + " " + ACTIVE_POWER_UNIT), isValid, isCritical, false),
-            tuple("VALUE_CURRENT", Optional.of(measurementQ + " " + REACTIVE_POWER_UNIT), isValid, isCritical, false)
+            tuple("ARROW_ACTIVE", Optional.of(measurementP + " " + ACTIVE_POWER_UNIT), isValid, isCritical, false),
+            tuple("ARROW_REACTIVE", Optional.of(measurementQ + " " + REACTIVE_POWER_UNIT), isValid, isCritical, false)
         );
     }
 
@@ -384,7 +380,7 @@ class MeasurementLabelProviderTest {
                         tuple("ARROW_ACTIVE", Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT), null),
                         tuple("ARROW_REACTIVE", Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT), null)
         );
-        assertMissingMeasurements(actualFeederInfos, "? MW", "? Mvar");
+        assertMissingMeasurements(actualFeederInfos, List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), "? MW", "? Mvar");
     }
 
     @ParameterizedTest
@@ -412,8 +408,8 @@ class MeasurementLabelProviderTest {
                 .hasSize(2)
                 .extracting("componentType", "rightLabel", "isValid", "isCritical", "isMissing")
                 .containsExactly(
-                        tuple("VALUE_CURRENT", Optional.of(measurementP + " " + ACTIVE_POWER_UNIT), isValid, isCritical, false),
-                        tuple("VALUE_CURRENT", Optional.of(measurementQ + " " + REACTIVE_POWER_UNIT), isValid, isCritical, false)
+                        tuple("ARROW_ACTIVE", Optional.of(measurementP + " " + ACTIVE_POWER_UNIT), isValid, isCritical, false),
+                        tuple("ARROW_REACTIVE", Optional.of(measurementQ + " " + REACTIVE_POWER_UNIT), isValid, isCritical, false)
                 );
     }
 
@@ -458,11 +454,10 @@ class MeasurementLabelProviderTest {
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
         assertThat(actualFeederInfos.get(0).getRightLabel()).isEqualTo(Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(1).getRightLabel()).isEqualTo(Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(2).getRightLabel()).isEqualTo(Optional.of(TERMINAL_I + " " + CURRENT_UNIT));
-        assertThat(actualFeederInfos.get(3).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(4).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos).hasSize(5);
+        assertThat(actualFeederInfos.get(1).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT));
+        assertThat(actualFeederInfos.get(2).getRightLabel()).isEqualTo(Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT));
+        assertThat(actualFeederInfos.get(3).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT));
+        assertThat(actualFeederInfos).hasSize(4);
     }
 
     @Test
@@ -478,11 +473,11 @@ class MeasurementLabelProviderTest {
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
         assertThat(actualFeederInfos.get(0).getRightLabel()).isEqualTo(Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(1).getRightLabel()).isEqualTo(Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(2).getRightLabel()).isEqualTo(Optional.of(TERMINAL_I + " " + CURRENT_UNIT));
-        assertThat(actualFeederInfos.get(3).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(4).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos).hasSize(5);
+        assertThat(actualFeederInfos.get(1).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT));
+        assertThat(actualFeederInfos.get(2).getRightLabel()).isEqualTo(Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT));
+        assertThat(actualFeederInfos.get(3).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT));
+
+        assertThat(actualFeederInfos).hasSize(4);
     }
 
     @Test
@@ -496,12 +491,11 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5);
+        assertThat(actualFeederInfos).hasSize(4);
         assertThat(actualFeederInfos.get(0).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_Q + " " + REACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(1).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(2).getRightLabel()).isEqualTo(Optional.of(TERMINAL_I + " " + CURRENT_UNIT));
-        assertThat(actualFeederInfos.get(3).getRightLabel()).isEqualTo(Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT));
-        assertThat(actualFeederInfos.get(4).getRightLabel()).isEqualTo(Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT));
+        assertThat(actualFeederInfos.get(1).getRightLabel()).isEqualTo(Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT));
+        assertThat(actualFeederInfos.get(2).getRightLabel()).isEqualTo(Optional.of(MEASUREMENT_P + " " + ACTIVE_POWER_UNIT));
+        assertThat(actualFeederInfos.get(3).getRightLabel()).isEqualTo(Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT));
     }
 
     @Test
@@ -515,13 +509,12 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5)
+        assertThat(actualFeederInfos).hasSize(4)
                 .extracting("rightLabel")
                 .containsExactly(
                         Optional.of("? Mvar"),
-                        Optional.of("? MW"),
-                        Optional.of(TERMINAL_I + " " + CURRENT_UNIT),
                         Optional.of(TERMINAL_Q + " " + REACTIVE_POWER_UNIT),
+                        Optional.of("? MW"),
                         Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT)
         );
     }
@@ -672,7 +665,7 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5);
+        assertThat(actualFeederInfos).hasSize(4);
         assertThat(actualFeederInfos.getFirst().getRightLabel()).isEqualTo(Optional.of(TERMINAL_P + " " + ACTIVE_POWER_UNIT));
     }
 
@@ -687,8 +680,8 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> actualFeederInfos = provider.getFeederInfos(feederNodeMock);
 
-        assertThat(actualFeederInfos).hasSize(5);
-        assertMissingMeasurements(actualFeederInfos, "? MW", "? Mvar");
+        assertThat(actualFeederInfos).hasSize(4);
+        assertMissingMeasurements(actualFeederInfos, List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), "? MW", "? Mvar");
     }
 
     @Test
@@ -743,8 +736,8 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> infos = provider.getFeederInfos(node);
 
-        assertThat(infos).hasSize(3 + expectedLabels.size());
-        assertMissingMeasurements(infos, expectedLabels.toArray(String[]::new));
+        assertThat(infos).hasSize(2 + expectedLabels.size());
+        assertMissingMeasurements(infos, getExpectedComponentTypes(expectedLabels), expectedLabels.toArray(String[]::new));
     }
 
     @ParameterizedTest
@@ -760,7 +753,7 @@ class MeasurementLabelProviderTest {
         List<FeederInfo> infos = provider.getFeederInfos(prepareFeederNode(equipmentId, feederType, side));
 
         assertThat(infos).hasSize(4);
-        assertMissingMeasurements(infos, "?", "?");
+        assertMissingMeasurements(infos, List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), "?", "?");
         assertThat(infos).filteredOn(info -> !(info instanceof MeasurementFeederInfo))
                 .extracting("componentType").containsExactly("ARROW_ACTIVE", "ARROW_REACTIVE");
     }
@@ -778,7 +771,7 @@ class MeasurementLabelProviderTest {
         assertThat(infos).extracting(info -> info.getRightLabel().orElseThrow()).containsExactlyElementsOf(expectedLabels);
         assertThat(infos).filteredOn(info -> !info.isMissing()).hasSize(1)
                 .extracting("componentType", "isValid", "isCritical", "isMissing")
-                .containsExactly(tuple("VALUE_CURRENT", true, false, false));
+                .containsExactly(tuple(getExpectedMeasurementComponentType(presentType), true, false, false));
         assertThat(infos).filteredOn(MeasurementFeederInfo::isMissing).hasSize(expectedLabels.size() - 1);
     }
 
@@ -798,11 +791,11 @@ class MeasurementLabelProviderTest {
 
         assertThat(getMeasurementInfos(infos)).extracting("componentType", "rightLabel", "isValid", "isCritical", "isMissing")
                 .containsExactlyElementsOf(side == NodeSide.ONE ? List.of(
-                        tuple("VALUE_CURRENT", Optional.of("16.0"), true, false, false),
-                        tuple("VALUE_CURRENT", Optional.of("?"), false, false, true),
+                        tuple("ARROW_ACTIVE", Optional.of("16.0"), true, false, false),
+                        tuple("ARROW_REACTIVE", Optional.of("?"), false, false, true),
                         tuple("VALUE_CURRENT", Optional.of("225.1"), true, false, false)) : List.of(
-                        tuple("VALUE_CURRENT", Optional.of("?"), false, false, true),
-                        tuple("VALUE_CURRENT", Optional.of("19.0"), false, false, false)));
+                        tuple("ARROW_ACTIVE", Optional.of("?"), false, false, true),
+                        tuple("ARROW_REACTIVE", Optional.of("19.0"), false, false, false)));
     }
 
     @ParameterizedTest
@@ -834,7 +827,6 @@ class MeasurementLabelProviderTest {
     @MethodSource("provideMeasurementOrdering")
     void testOrderingWithMissingLabelsAndBaseInfos(Direction direction, boolean symmetry, List<String> expectedLabels) {
         prepareUnitlessPowerMocks();
-        Mockito.when(svgParametersMock.getCurrentUnit()).thenReturn("");
         Mockito.lenient().when(svgParametersMock.isFeederInfoSymmetry()).thenReturn(symmetry);
         Injection<?> generator = prepareInjection(Generator.class, GENERATOR_WITH_PARTIAL_MEASUREMENTS);
         prepareMeasurements(generator, List.of(
@@ -846,7 +838,7 @@ class MeasurementLabelProviderTest {
         List<FeederInfo> infos = provider.getFeederInfos(node);
 
         assertThat(infos).extracting(info -> info.getRightLabel().orElseThrow()).containsExactlyElementsOf(expectedLabels);
-        assertMissingMeasurements(infos, "?");
+        assertMissingMeasurements(infos, List.of("ARROW_REACTIVE"), "?");
     }
 
     @ParameterizedTest
@@ -864,7 +856,7 @@ class MeasurementLabelProviderTest {
         List<FeederInfo> infos = provider.getFeederInfos(node);
 
         assertThat(infos).extracting(info -> info.getRightLabel().orElseThrow()).containsExactlyElementsOf(expectedLabels);
-        assertMissingMeasurements(infos, "?");
+        assertMissingMeasurements(infos, List.of("ARROW_REACTIVE"), "?");
     }
 
     @Test
@@ -889,7 +881,7 @@ class MeasurementLabelProviderTest {
                         tuple(Optional.of("225.1"), false), tuple(Optional.of("90.0"), false),
                         tuple(Optional.of("99.0"), false), tuple(Optional.of("100.0"), false),
                         tuple(Optional.of("50.0"), false), tuple(Optional.of("98.0"), false));
-        assertMissingMeasurements(infos, "?");
+        assertMissingMeasurements(infos, List.of("ARROW_ACTIVE"), "?");
     }
 
     @ParameterizedTest
@@ -953,7 +945,7 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> infos = labelProvider.getFeederInfos(prepareFeederNode(GENERATOR_WITHOUT_MEASUREMENTS, FeederType.INJECTION, NodeSide.ONE));
 
-        assertMissingMeasurements(infos, symbol, symbol);
+        assertMissingMeasurements(infos, List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), symbol, symbol);
     }
 
     private static Stream<String> provideUndefinedSymbols() {
@@ -1011,7 +1003,7 @@ class MeasurementLabelProviderTest {
 
         List<FeederInfo> infos = provider.getFeederInfos(prepareFeederNode(GENERATOR_WITH_EXTRA_MEASUREMENTS, FeederType.INJECTION, NodeSide.ONE));
 
-        assertMissingMeasurements(infos, "? MW", "? Mvar");
+        assertMissingMeasurements(infos, List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), "? MW", "? Mvar");
         assertThat(getMeasurementInfos(infos)).filteredOn(info -> !info.isMissing())
                 .extracting("componentType", "rightLabel", "isValid", "isCritical")
                 .containsExactly(tuple("VALUE_CURRENT", Optional.of("100.0"), true, false));
@@ -1105,7 +1097,7 @@ class MeasurementLabelProviderTest {
         List<FeederInfo> infos = provider.getFeederInfos(node);
 
         assertThat(getMeasurementInfos(infos)).isEmpty();
-        assertThat(infos).extracting("componentType").containsExactly("ARROW_ACTIVE", "ARROW_REACTIVE", "VALUE_CURRENT");
+        assertThat(infos).extracting("componentType").containsExactly("ARROW_ACTIVE", "ARROW_REACTIVE");
     }
 
     @Test
@@ -1120,21 +1112,97 @@ class MeasurementLabelProviderTest {
         Mockito.when(generator.getTerminal()).thenReturn(terminal);
         Mockito.doReturn(generator).when(networkMock).getIdentifiable(GENERATOR_WITHOUT_MEASUREMENTS);
         assertMissingMeasurements(provider.getFeederInfos(prepareFeederNode(GENERATOR_WITHOUT_MEASUREMENTS, FeederType.INJECTION, NodeSide.ONE)),
-                "? MW", "? Mvar");
+                List.of("ARROW_ACTIVE", "ARROW_REACTIVE"), "? MW", "? Mvar");
         Mockito.verify(generator, Mockito.never()).getRegulatingTerminal();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = FeederType.class, names = {"INJECTION", "BRANCH", "TWO_WINDINGS_TRANSFORMER_LEG", "HVDC"})
+    void baseCurrentIsNotDisplayedForAnyFeederType(FeederType feederType) {
+        String equipmentId = "equipment-" + feederType;
+        prepareEquipmentFor(feederType, equipmentId);
+
+        FeederNode node = prepareFeederNode(equipmentId, feederType, NodeSide.ONE);
+        List<FeederInfo> infos = provider.getFeederInfos(node);
+        List<FeederInfo> baseInfos = infos.stream()
+                .filter(info -> info instanceof ValueFeederInfo
+                        && !(info instanceof MeasurementFeederInfo))
+                .toList();
+
+        assertThat(baseInfos)
+                .as("Base feeder infos for %s", feederType)
+                .isNotEmpty()
+                .extracting(FeederInfo::getComponentType)
+                .doesNotContain("VALUE_CURRENT");
+    }
+
+    @Test
+    void testMissingMeasurementInheritsPairedBaseInfoDirection() {
+        prepareUnitlessPowerMocks();
+        Injection<?> generator = prepareInjection(Generator.class, GENERATOR_WITH_PARTIAL_MEASUREMENTS);
+        prepareMeasurements(generator, List.of(
+                prepareMeasurement(Measurement.Type.ACTIVE_POWER, MEASUREMENT_P, true, null)));
+
+        List<FeederInfo> infos = provider.getFeederInfos(
+                prepareFeederNode(GENERATOR_WITH_PARTIAL_MEASUREMENTS, FeederType.INJECTION, NodeSide.ONE));
+
+        LabelProvider.LabelDirection baseDirection = infos.stream()
+                .filter(ValueFeederInfo.class::isInstance)
+                .filter(info -> !(info instanceof MeasurementFeederInfo))
+                .map(ValueFeederInfo.class::cast)
+                .filter(info -> SldComponentTypeName.ARROW_REACTIVE.equals(info.getComponentType()))
+                .findFirst()
+                .orElseThrow()
+                .getDirection();
+
+        assertThat(getMeasurementInfos(infos))
+                .filteredOn(MeasurementFeederInfo::isMissing)
+                .filteredOn(info -> SldComponentTypeName.ARROW_REACTIVE.equals(info.getComponentType()))
+                .singleElement()
+                .extracting(MeasurementFeederInfo::getDirection)
+                .isEqualTo(baseDirection);
+    }
+
+    @Test
+    void testUnpairedMeasurementsAreReversedBeforeBaseFeederInfosForBottomFeeder() {
+        prepareUnitlessPowerMocks();
+        Mockito.when(svgParametersMock.isFeederInfoSymmetry()).thenReturn(false);
+        Branch<?> line = prepareBranch(Line.class, LINE_WITH_PARTIAL_MEASUREMENTS);
+        prepareMeasurements(
+                line, List.of(
+                        prepareMeasurement(Measurement.Type.ACTIVE_POWER, 13D, true, ThreeSides.ONE),
+                        prepareMeasurement(Measurement.Type.ACTIVE_POWER, 15D, true, ThreeSides.ONE),
+                        prepareMeasurement(Measurement.Type.REACTIVE_POWER, 14D, true, ThreeSides.ONE),
+                        prepareMeasurement(Measurement.Type.REACTIVE_POWER, 17D, true, ThreeSides.ONE)));
+
+        FeederNode node = prepareFeederNode(LINE_WITH_PARTIAL_MEASUREMENTS, FeederType.BRANCH, NodeSide.ONE);
+        Mockito.when(node.getDirection()).thenReturn(Direction.BOTTOM);
+
+        List<FeederInfo> infos = provider.getFeederInfos(node);
+
+        assertThat(infos).extracting(info -> info.getRightLabel().orElseThrow())
+                .containsExactly("17.0", "15.0", "14.0", "11.0", "13.0", "10.0");
     }
 
     private static List<MeasurementFeederInfo> getMeasurementInfos(List<FeederInfo> infos) {
         return infos.stream().filter(MeasurementFeederInfo.class::isInstance).map(MeasurementFeederInfo.class::cast).toList();
     }
 
-    private static void assertMissingMeasurements(List<FeederInfo> infos, String... labels) {
-        List<MeasurementFeederInfo> missingInfos = getMeasurementInfos(infos).stream().filter(MeasurementFeederInfo::isMissing).toList();
+    private static void assertMissingMeasurements(List<FeederInfo> infos, List<String> expectedComponentTypes, String... labels) {
+        List<MeasurementFeederInfo> missingInfos = getMeasurementInfos(infos).stream().filter(MeasurementFeederInfo::isMissing)
+                .toList();
+        assertThat(expectedComponentTypes).hasSize(labels.length);
+
         assertThat(missingInfos).extracting("componentType", "rightLabel", "isValid", "isCritical", "isMissing")
-                .containsExactlyElementsOf(Stream.of(labels).map(label -> tuple("VALUE_CURRENT", Optional.of(label), false, false, true)).toList());
+                .containsExactlyElementsOf(
+                        Stream.iterate(0, index -> index + 1)
+                                .limit(labels.length)
+                                .map(index -> tuple(
+                                        expectedComponentTypes.get(index), Optional.of(labels[index]), false, false, true))
+                                .toList()
+        );
         assertThat(missingInfos).allSatisfy(info -> {
             assertThat(info.getValue()).isNaN();
-            assertThat(info.getDirection()).isEqualTo(LabelProvider.LabelDirection.NONE);
             assertThat(info.getLeftLabel()).isEmpty();
             assertThat(info.getUserDefinedId()).isNull();
             assertThat(new MeasurementStyleProvider().getFeederInfoStyles(info)).isEmpty();
@@ -1154,6 +1222,16 @@ class MeasurementLabelProviderTest {
         return terminal;
     }
 
+    private void prepareEquipmentFor(FeederType feederType, String equipmentId) {
+        switch (feederType) {
+            case INJECTION -> prepareInjection(Generator.class, equipmentId);
+            case BRANCH -> prepareBranch(Line.class, equipmentId);
+            case TWO_WINDINGS_TRANSFORMER_LEG -> prepareBranch(TwoWindingsTransformer.class, equipmentId);
+            case HVDC -> prepareHvdc(equipmentId);
+            default -> throw new IllegalArgumentException("Unsupported feeder type: " + feederType);
+        }
+    }
+
     private Injection<?> prepareInjection(Class<? extends Injection<?>> equipmentClass, String equipmentId) {
         Injection<?> injection = Mockito.mock(equipmentClass);
         Terminal terminal = prepareTerminal();
@@ -1169,6 +1247,15 @@ class MeasurementLabelProviderTest {
         Mockito.lenient().when(branch.getTerminal(TwoSides.TWO)).thenReturn(terminal);
         Mockito.when(networkMock.getBranch(equipmentId)).thenReturn(branch);
         return branch;
+    }
+
+    private void prepareHvdc(String equipmentId) {
+        HvdcLine hvdcLine = Mockito.mock(HvdcLine.class);
+        HvdcConverterStation<?> station = Mockito.mock(HvdcConverterStation.class);
+        Terminal terminal = prepareTerminal();
+        Mockito.lenient().when(station.getTerminal()).thenReturn(terminal);
+        Mockito.doReturn(station).when(hvdcLine).getConverterStation1();
+        Mockito.when(networkMock.getHvdcLine(equipmentId)).thenReturn(hvdcLine);
     }
 
     private FeederNode prepareFeederNode(String equipmentId, FeederType feederType, NodeSide side) {
@@ -1378,5 +1465,29 @@ class MeasurementLabelProviderTest {
         Mockito.lenient().when(injectionWithMeasurementsMock.getExtension(Measurements.class)).thenReturn(measurementsMock);
         Mockito.lenient().when(injectionWithMeasurementsNoObservabilityMock.getExtension(Measurements.class)).thenReturn(measurementsMock);
         Mockito.lenient().when(injectionWithMeasurementsMock.getExtension(InjectionObservability.class)).thenReturn(injectionObservabilityMock);
+    }
+
+    private List<String> getExpectedComponentTypes(List<String> expectedLabels) {
+        return expectedLabels.stream()
+                .map(this::getExpectedMeasurementComponentType)
+                .toList();
+    }
+
+    private String getExpectedMeasurementComponentType(String label) {
+        if (label.endsWith("MW")) {
+            return SldComponentTypeName.ARROW_ACTIVE;
+        }
+        if (label.endsWith("Mvar")) {
+            return SldComponentTypeName.ARROW_REACTIVE;
+        }
+        return SldComponentTypeName.VALUE_CURRENT;
+    }
+
+    private static String getExpectedMeasurementComponentType(Measurement.Type type) {
+        return switch (type) {
+            case ACTIVE_POWER -> SldComponentTypeName.ARROW_ACTIVE;
+            case REACTIVE_POWER -> SldComponentTypeName.ARROW_REACTIVE;
+            default -> SldComponentTypeName.VALUE_CURRENT;
+        };
     }
 }
