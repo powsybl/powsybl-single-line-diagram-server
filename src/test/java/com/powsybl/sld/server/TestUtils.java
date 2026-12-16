@@ -6,7 +6,7 @@
  */
 package com.powsybl.sld.server;
 
-import static com.vladmihalcea.sql.SQLStatementCountValidator.*;
+import static io.hypersistence.utils.jdbc.validator.SQLStatementCountValidator.*;
 
 /**
  * @author Charly Boutier <charly.boutier at rte-france.com>
@@ -17,7 +17,7 @@ public final class TestUtils {
         // Utility class
     }
 
-    public static void assertRequestsCount(long select, long insert, long update, long delete) {
+    public static void assertRequestsCount(int select, int insert, int update, int delete) {
         assertSelectCount(select);
         assertInsertCount(insert);
         assertUpdateCount(update);
