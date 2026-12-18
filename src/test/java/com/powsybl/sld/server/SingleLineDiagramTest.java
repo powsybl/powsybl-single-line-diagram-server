@@ -1745,6 +1745,42 @@ class SingleLineDiagramTest {
     }
 
     @Test
+    void testGetNetworkAreaDiagramConfig() throws Exception {
+        UUID nadConfigUuid = UUID.randomUUID();
+        NadConfigInfos nadConfig = NadConfigInfos.builder()
+                .id(nadConfigUuid)
+                .voltageLevelIds(Set.of("vlFr1A"))
+                .scalingFactor(100000)
+                .positions(List.of(NadVoltageLevelPositionInfos.builder()
+                        .voltageLevelId("vlFr1A")
+                        .xPosition(1.0)
+                        .yPosition(2.0)
+                        .xLabelPosition(3.0)
+                        .yLabelPosition(4.0)
+                        .build()))
+                .build();
+        given(nadConfigRepository.findWithVoltageLevelIdsById(nadConfigUuid)).willReturn(Optional.of(nadConfig.toEntity()));
+
+        MvcResult result = mvc.perform(get("/v1/network-area-diagram/config/{nadConfigUuid}", nadConfigUuid))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andReturn();
+        NadConfigInfos resultConfig = objectMapper.readValue(result.getResponse().getContentAsString(), NadConfigInfos.class);
+        assertEquals(nadConfigUuid, resultConfig.getId());
+        assertEquals(Set.of("vlFr1A"), resultConfig.getVoltageLevelIds());
+        assertEquals(100000, resultConfig.getScalingFactor());
+        assertEquals(1, resultConfig.getPositions().size());
+        assertEquals("vlFr1A", resultConfig.getPositions().get(0).getVoltageLevelId());
+        assertEquals(1.0, resultConfig.getPositions().get(0).getXPosition());
+        assertEquals(4.0, resultConfig.getPositions().get(0).getYLabelPosition());
+
+        UUID unknownUuid = UUID.randomUUID();
+        given(nadConfigRepository.findWithVoltageLevelIdsById(unknownUuid)).willReturn(Optional.empty());
+        mvc.perform(get("/v1/network-area-diagram/config/{nadConfigUuid}", unknownUuid))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void testCreateMultipleNetworkAreaDiagramConfigsWithEmptyList() throws Exception {
         List<NadConfigInfos> emptyConfigs = Collections.emptyList();
 
