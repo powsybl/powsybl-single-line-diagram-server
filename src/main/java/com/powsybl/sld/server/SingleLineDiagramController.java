@@ -180,6 +180,17 @@ public class SingleLineDiagramController {
         return ResponseEntity.ok().body(networkAreaDiagramService.createNetworkAreaDiagramConfig(nadConfigInfos));
     }
 
+    @GetMapping(value = "/network-area-diagram/config/{nadConfigUuid}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get a network area diagram config")
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "The network area diagram config"),
+        @ApiResponse(responseCode = "404", description = "The network area diagram config was not found"),
+    })
+    public ResponseEntity<NadConfigInfos> getNetworkAreaDiagramConfig(
+            @Parameter(description = "Network Area Diagram config UUID") @PathVariable("nadConfigUuid") UUID nadConfigUuid) {
+        return ResponseEntity.ok().body(networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigUuid));
+    }
+
     @PostMapping("/network-area-diagram/configs")
     @Operation(summary = "Create multiple network area diagram configs")
     @ApiResponses(value = {@ApiResponse(responseCode = "200", description = "The created configs UUIDs")})
