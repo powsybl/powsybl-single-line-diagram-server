@@ -961,9 +961,6 @@ class MeasurementLabelProviderTest {
                 prepareMeasurement(Measurement.Type.ACTIVE_POWER, 13.456D, true, null),
                 prepareMeasurement(Measurement.Type.VOLTAGE, MEASUREMENT_V, true, null)));
         InjectionObservability<?> observability = Mockito.mock(InjectionObservability.class);
-        ObservabilityQuality<?> quality = Mockito.mock(ObservabilityQuality.class);
-        Mockito.lenient().when(quality.isRedundant()).thenReturn(Optional.of(false));
-        Mockito.lenient().doReturn(quality).when(observability).getQualityV();
         Mockito.doReturn(observability).when(generator).getExtension(InjectionObservability.class);
 
         List<FeederInfo> infos = labelProvider.getFeederInfos(prepareFeederNode(GENERATOR_WITH_PARTIAL_MEASUREMENTS, FeederType.INJECTION, NodeSide.ONE));
@@ -988,9 +985,9 @@ class MeasurementLabelProviderTest {
         ObservabilityQuality<?> quality = Mockito.mock(ObservabilityQuality.class);
         Mockito.when(quality.isRedundant()).thenReturn(Optional.empty());
         if (type == Measurement.Type.ACTIVE_POWER) {
-            Mockito.doReturn(quality).when(observability).getQualityP();
+            Mockito.doReturn(quality).when(observability).getNullableQualityP();
         } else {
-            Mockito.doReturn(quality).when(observability).getQualityQ();
+            Mockito.doReturn(quality).when(observability).getNullableQualityQ();
         }
         assertThat(getMeasurementInfos(provider.getFeederInfos(node))).allSatisfy(info -> assertThat(info.isCritical()).isFalse());
     }
