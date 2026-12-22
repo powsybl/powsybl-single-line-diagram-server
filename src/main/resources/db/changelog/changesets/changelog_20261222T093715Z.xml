@@ -1,0 +1,32 @@
+<?xml version="1.1" encoding="UTF-8" standalone="no"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet author="labidiayo (generated)" id="1797932253267-2">
+        <createTable tableName="nad_config_voltage_level_to_omit">
+            <column name="nad_config_entity_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="nad_config_voltage_level_to_omitPK"/>
+            </column>
+            <column name="voltage_level_to_omit_ids" type="VARCHAR(255)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="nad_config_voltage_level_to_omitPK"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="labidiayo (generated)" id="1797932253267-3">
+        <addColumn tableName="nad_config">
+            <column name="filter_name" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet author="labidiayo (generated)" id="1797932253267-4">
+        <addColumn tableName="nad_config">
+            <column name="filter_uuid" type="UUID"/>
+        </addColumn>
+    </changeSet>
+    <changeSet author="labidiayo (generated)" id="1797932253267-1">
+        <addNotNullConstraint columnDataType="varchar(255)" columnName="voltage_level_ids" tableName="nad_config_voltage_level" validate="true"/>
+    </changeSet>
+    <changeSet author="labidiayo (generated)" id="1797932253267-5">
+        <addPrimaryKey columnNames="nad_config_entity_id, voltage_level_ids" constraintName="nad_config_voltage_levelPK" tableName="nad_config_voltage_level"/>
+    </changeSet>
+    <changeSet author="labidiayo (generated)" id="1797932253267-7">
+        <addForeignKeyConstraint baseColumnNames="nad_config_entity_id" baseTableName="nad_config_voltage_level_to_omit" constraintName="nad_config_voltage_level_to_omit_nad_config_fk" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="nad_config" validate="true"/>
+    </changeSet>
+</databaseChangeLog>

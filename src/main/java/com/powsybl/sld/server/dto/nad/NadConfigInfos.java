@@ -6,6 +6,7 @@
  */
 package com.powsybl.sld.server.dto.nad;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.powsybl.sld.server.entities.nad.NadConfigEntity;
 import lombok.*;
 
@@ -19,6 +20,7 @@ import java.util.*;
 @Builder
 @Getter
 @Setter
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class NadConfigInfos {
     private UUID id;
     @Builder.Default
@@ -26,6 +28,10 @@ public class NadConfigInfos {
     private Integer scalingFactor;
     @Builder.Default
     private List<NadVoltageLevelPositionInfos> positions = new ArrayList<>();
+    private UUID filterUuid;
+    private String filterName;
+    @Builder.Default
+    private Set<String> voltageLevelToOmitIds = new HashSet<>();
 
     public NadConfigEntity toEntity() {
         return NadConfigEntity.builder()
@@ -33,6 +39,9 @@ public class NadConfigInfos {
                 .voltageLevelIds(voltageLevelIds)
                 .scalingFactor(scalingFactor)
                 .positions(positions.stream().map(NadVoltageLevelPositionInfos::toEntity).toList())
+                .filterUuid(filterUuid)
+                .filterName(filterName)
+                .voltageLevelToOmitIds(voltageLevelToOmitIds)
                 .build();
     }
 }
