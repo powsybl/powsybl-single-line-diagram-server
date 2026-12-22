@@ -6,12 +6,10 @@
  */
 package com.powsybl.sld.server.dto.nad;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.powsybl.sld.server.entities.nad.NadVoltageLevelConfiguredPositionEntity;
 import com.powsybl.sld.server.entities.nad.NadVoltageLevelPositionEntity;
 import lombok.*;
-
-import java.util.UUID;
 
 /**
  * @author Charly Boutier <charly.boutier at rte-france.com>
@@ -21,23 +19,17 @@ import java.util.UUID;
 @Builder
 @Getter
 @Setter
+// JSON names from the fields: from the getter, Jackson would also write "xposition", even with @JsonProperty on the field
+@JsonAutoDetect(fieldVisibility = JsonAutoDetect.Visibility.ANY, getterVisibility = JsonAutoDetect.Visibility.NONE, setterVisibility = JsonAutoDetect.Visibility.NONE)
 public class NadVoltageLevelPositionInfos {
-    private UUID id;
     private String voltageLevelId;
-    // As this attribute only has one lower case letter at its start (xXxxx), the getter is parsed as getXPosition and the field for Jackson is parsed as xposition
-    // while we expect xPosition. JsonProperty let fix the json field to xPosition
-    @JsonProperty("xPosition")
     private Double xPosition;
-    @JsonProperty("yPosition")
     private Double yPosition;
-    @JsonProperty("xLabelPosition")
     private Double xLabelPosition;
-    @JsonProperty("yLabelPosition")
     private Double yLabelPosition;
 
     public NadVoltageLevelPositionEntity toEntity() {
         return NadVoltageLevelPositionEntity.builder()
-                .id(id)
                 .voltageLevelId(voltageLevelId)
                 .xPosition(xPosition)
                 .yPosition(yPosition)
@@ -48,7 +40,6 @@ public class NadVoltageLevelPositionInfos {
 
     public NadVoltageLevelConfiguredPositionEntity toConfiguredPositionEntity() {
         return NadVoltageLevelConfiguredPositionEntity.builder()
-            .id(id)
             .voltageLevelId(voltageLevelId)
             .xPosition(xPosition)
             .yPosition(yPosition)

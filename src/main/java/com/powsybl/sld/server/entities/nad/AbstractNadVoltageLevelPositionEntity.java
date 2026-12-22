@@ -57,7 +57,6 @@ public abstract class AbstractNadVoltageLevelPositionEntity {
 
     public NadVoltageLevelPositionInfos toDto() {
         return NadVoltageLevelPositionInfos.builder()
-            .id(id)
             .voltageLevelId(voltageLevelId)
             .xPosition(xPosition)
             .yPosition(yPosition)
