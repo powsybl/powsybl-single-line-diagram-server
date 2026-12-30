@@ -9,8 +9,8 @@ package com.powsybl.sld.server;
 import com.powsybl.sld.server.dto.nad.NadConfigInfos;
 import com.powsybl.sld.server.dto.nad.NadVoltageLevelPositionInfos;
 import com.powsybl.sld.server.entities.nad.NadConfigEntity;
-import com.powsybl.sld.server.error.DiagramBusinessException;
 import com.powsybl.sld.server.repository.NadConfigRepository;
+import com.vladmihalcea.sql.SQLStatementCountValidator;
 import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import java.util.*;
+import static com.powsybl.sld.server.TestUtils.assertRequestsCount;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class NetworkAreaDiagramServiceTest {
 
     private static final UUID NONEXISTANT_UUID = UUID.fromString("00000000-0000-0000-0000-000000000000");
+    private static final UUID FILTER_UUID = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
     @Autowired
     private NadConfigRepository nadConfigRepository;
@@ -68,6 +70,9 @@ class NetworkAreaDiagramServiceTest {
                 .voltageLevelIds(Set.of("VL1"))
                 .scalingFactor(300000)
                 .positions(positions)
+                .filterUuid(FILTER_UUID)
+                .filterName("filter")
+                .voltageLevelToOmitIds(Set.of("VL3"))
                 .build();
     }
 
@@ -84,6 +89,9 @@ class NetworkAreaDiagramServiceTest {
 
         assertEquals(1, nadConfigDto.getVoltageLevelIds().size());
         assertEquals(2, nadConfigDto.getPositions().size());
+        assertEquals(FILTER_UUID, nadConfigDto.getFilterUuid());
+        assertEquals("filter", nadConfigDto.getFilterName());
+        assertEquals(Set.of("VL3"), nadConfigDto.getVoltageLevelToOmitIds());
 
         // Check position
         Optional<NadVoltageLevelPositionInfos> vl1Position = nadConfigDto.getPositions().stream()
@@ -110,13 +118,9 @@ class NetworkAreaDiagramServiceTest {
         NadConfigInfos originNadConfigInfos = networkAreaDiagramService.getNetworkAreaDiagramConfig(originNadConfigId);
         NadConfigInfos duplicateNadConfigInfos = networkAreaDiagramService.getNetworkAreaDiagramConfig(duplicateNadConfigId);
 
-        // check ids are different for duplicated entities...
+        // A new id, everything else is the same
         assertNotEquals(originNadConfigInfos.getId(), duplicateNadConfigInfos.getId());
-        // ... and duplicated children
-        assertNotEquals(originNadConfigInfos.getPositions().getFirst().getId(), duplicateNadConfigInfos.getPositions().getFirst().getId());
-
-        // then check all field properties, except id / position.id are equal
-        assertThat(duplicateNadConfigInfos).usingRecursiveComparison().ignoringFieldsMatchingRegexes(".*\\.id$|id").isEqualTo(originNadConfigInfos);
+        assertThat(duplicateNadConfigInfos).usingRecursiveComparison().ignoringFields("id").isEqualTo(originNadConfigInfos);
     }
 
     @Test
@@ -129,88 +133,41 @@ class NetworkAreaDiagramServiceTest {
     void testUpdateNadConfig() {
         UUID nadConfigId = networkAreaDiagramService.createNetworkAreaDiagramConfig(createNadConfigDto());
 
-        // Test before update
-        NadConfigInfos nadConfigDtoPreUpdate = networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigId);
-        assertEquals(1, nadConfigDtoPreUpdate.getVoltageLevelIds().size());
-        assertEquals(300000, nadConfigDtoPreUpdate.getScalingFactor());
-        assertEquals(2, nadConfigDtoPreUpdate.getPositions().size());
-        Optional<NadVoltageLevelPositionInfos> vl2Position = nadConfigDtoPreUpdate.getPositions().stream()
-                .filter(pos -> "VL2".equals(pos.getVoltageLevelId()))
-                .findFirst();
-        assertTrue(vl2Position.isPresent());
-        assertEquals(2.0, vl2Position.get().getXPosition(), 0.001);
+        // Everything is replaced, the position of VL2 included
+        NadConfigInfos otherNadConfig = NadConfigInfos.builder()
+                .voltageLevelIds(Set.of("VL2", "VL4"))
+                .voltageLevelToOmitIds(Set.of("VL5"))
+                .scalingFactor(600000)
+                .positions(List.of(
+                        NadVoltageLevelPositionInfos.builder().voltageLevelId("VL2").xPosition(65.0).yPosition(2.1).build(),
+                        NadVoltageLevelPositionInfos.builder().voltageLevelId("VL4").xPosition(4.0).yPosition(4.1).build()))
+                .filterUuid(UUID.randomUUID())
+                .filterName("other filter")
+                .build();
+        networkAreaDiagramService.updateNetworkAreaDiagramConfig(nadConfigId, otherNadConfig);
+        assertThat(networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigId))
+                .usingRecursiveComparison().ignoringFields("id").ignoringCollectionOrder().isEqualTo(otherNadConfig);
 
-        // Update
-        NadConfigInfos nadConfigUpdate = new NadConfigInfos();
-        nadConfigUpdate.setScalingFactor(600000);
-        nadConfigUpdate.setVoltageLevelIds(Set.of("VL1", "VL2"));
-
-        ArrayList<NadVoltageLevelPositionInfos> positions = new ArrayList<>();
-        NadVoltageLevelPositionInfos newPositionVl3 = new NadVoltageLevelPositionInfos();
-        newPositionVl3.setVoltageLevelId("VL3");
-        newPositionVl3.setXPosition(3.33);
-        newPositionVl3.setYPosition(3.66);
-        newPositionVl3.setXLabelPosition(3.99);
-        newPositionVl3.setYLabelPosition(3.11);
-
-        NadVoltageLevelPositionInfos updatedVl2 = new NadVoltageLevelPositionInfos();
-        updatedVl2.setVoltageLevelId("VL2");
-        updatedVl2.setId(vl2Position.get().getId());
-        updatedVl2.setXPosition(65.0);
-
-        NadVoltageLevelPositionInfos updatedVl1 = new NadVoltageLevelPositionInfos();
-        updatedVl1.setVoltageLevelId("VL1");
-        updatedVl1.setXPosition(111.111);
-
-        positions.add(newPositionVl3);
-        positions.add(updatedVl2);
-        positions.add(updatedVl1);
-        nadConfigUpdate.setPositions(positions);
-
-        networkAreaDiagramService.updateNetworkAreaDiagramConfig(nadConfigId, nadConfigUpdate);
-
-        // Test after update
-        NadConfigInfos nadConfigDtoPostUpdate = networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigId);
-        assertEquals(2, nadConfigDtoPostUpdate.getVoltageLevelIds().size());
-        assertEquals(600000, nadConfigDtoPostUpdate.getScalingFactor());
-        assertEquals(3, nadConfigDtoPostUpdate.getPositions().size());
-
-        Optional<NadVoltageLevelPositionInfos> vl2PositionPostUpdate = nadConfigDtoPostUpdate.getPositions().stream()
-                .filter(pos -> "VL2".equals(pos.getVoltageLevelId()))
-                .findFirst();
-        assertTrue(vl2PositionPostUpdate.isPresent());
-        assertEquals(65.0, vl2PositionPostUpdate.get().getXPosition(), 0.001);
-
-        Optional<NadVoltageLevelPositionInfos> vl3PositionPostUpdate = nadConfigDtoPostUpdate.getPositions().stream()
-                .filter(pos -> "VL3".equals(pos.getVoltageLevelId()))
-                .findFirst();
-        assertTrue(vl3PositionPostUpdate.isPresent());
-        assertEquals(3.33, vl3PositionPostUpdate.get().getXPosition(), 0.001);
-
-        Optional<NadVoltageLevelPositionInfos> vl1PositionPostUpdate = nadConfigDtoPostUpdate.getPositions().stream()
-                .filter(pos -> "VL1".equals(pos.getVoltageLevelId()))
-                .findFirst();
-        assertTrue(vl1PositionPostUpdate.isPresent());
-        assertEquals(111.111, vl1PositionPostUpdate.get().getXPosition(), 0.001);
+        networkAreaDiagramService.updateNetworkAreaDiagramConfig(nadConfigId, new NadConfigInfos());
+        assertThat(networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigId))
+                .usingRecursiveComparison().ignoringFields("id").isEqualTo(new NadConfigInfos());
     }
 
     @Test
-    void testUpdateNadConfigMissingIds() {
+    void testUpdateNadConfigOnlyWritesWhatChanged() {
         UUID nadConfigId = networkAreaDiagramService.createNetworkAreaDiagramConfig(createNadConfigDto());
-        NadConfigInfos nadConfigUpdate = new NadConfigInfos();
 
-        // Test that the update fails if we send a position without ID or VoltageLevelId
-        NadVoltageLevelPositionInfos newPositionNoIdNoVoltageLevelId = new NadVoltageLevelPositionInfos();
-        newPositionNoIdNoVoltageLevelId.setXPosition(14.6);
-        nadConfigUpdate.setPositions(List.of(newPositionNoIdNoVoltageLevelId));
-        assertThrows(DiagramBusinessException.class, () -> networkAreaDiagramService.updateNetworkAreaDiagramConfig(nadConfigId, nadConfigUpdate), "Missing id or voltageLevelId");
+        // VL4 is added and VL2 moved, nothing else changes
+        NadConfigInfos nadConfigUpdate = createNadConfigDto();
+        nadConfigUpdate.setVoltageLevelIds(Set.of("VL1", "VL4"));
+        nadConfigUpdate.getPositions().getLast().setXPosition(65.0);
+        SQLStatementCountValidator.reset();
+        networkAreaDiagramService.updateNetworkAreaDiagramConfig(nadConfigId, nadConfigUpdate);
 
-        // Test that the update fails if we send a position with an ID that do not exist for this nad config
-        NadVoltageLevelPositionInfos newPositionUnknownId = new NadVoltageLevelPositionInfos();
-        newPositionUnknownId.setId(NONEXISTANT_UUID);
-        newPositionUnknownId.setXPosition(25.2);
-        nadConfigUpdate.setPositions(List.of(newPositionUnknownId));
-        assertThrows(DiagramBusinessException.class, () -> networkAreaDiagramService.updateNetworkAreaDiagramConfig(nadConfigId, nadConfigUpdate), "Missing id or voltageLevelId");
+        // The config and its lists are read, then VL4 is inserted and the position of VL2 updated
+        assertRequestsCount(3, 1, 1, 0);
+        assertThat(networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigId))
+                .usingRecursiveComparison().ignoringFields("id").ignoringCollectionOrder().isEqualTo(nadConfigUpdate);
     }
 
     @Test
@@ -238,50 +195,13 @@ class NetworkAreaDiagramServiceTest {
 
         // Test after update
         NadConfigInfos nadConfigDtoPostUpdate = networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigId);
-        assertEquals(2, nadConfigDtoPostUpdate.getPositions().size());
+        assertEquals(1, nadConfigDtoPostUpdate.getPositions().size());
         Optional<NadVoltageLevelPositionInfos> vl1PositionPostUpdate = nadConfigDtoPostUpdate.getPositions().stream()
                 .filter(pos -> "VL1".equals(pos.getVoltageLevelId()))
                 .findFirst();
         assertTrue(vl1PositionPostUpdate.isPresent());
 
         assertEquals(0.3333, vl1PositionPostUpdate.get().getXPosition(), 0.001); // Should have been updated with the last instance of the new positions
-    }
-
-    @Test
-    void testUpdateNadConfigBadVoltageLevelIds() {
-        UUID nadConfigId = networkAreaDiagramService.createNetworkAreaDiagramConfig(createNadConfigDto());
-        NadConfigInfos nadConfigDtoPreUpdate = networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigId);
-        Optional<NadVoltageLevelPositionInfos> vl2Position = nadConfigDtoPreUpdate.getPositions().stream()
-                .filter(pos -> "VL2".equals(pos.getVoltageLevelId()))
-                .findFirst();
-        assertTrue(vl2Position.isPresent());
-        UUID vl2PositionUuid = vl2Position.get().getId();
-
-        NadConfigInfos nadConfigUpdate = new NadConfigInfos();
-
-        // Test to check if we prevent a position from adopting the voltage level ID of another existing position.
-        NadVoltageLevelPositionInfos newPositionExistingIdAnotherVlId = new NadVoltageLevelPositionInfos();
-        newPositionExistingIdAnotherVlId.setId(vl2PositionUuid);
-        newPositionExistingIdAnotherVlId.setVoltageLevelId("VL1");
-        newPositionExistingIdAnotherVlId.setXPosition(5.8);
-        nadConfigUpdate.setPositions(List.of(newPositionExistingIdAnotherVlId));
-
-        networkAreaDiagramService.updateNetworkAreaDiagramConfig(nadConfigId, nadConfigUpdate);
-
-        // Test after update
-        NadConfigInfos nadConfigDtoPostUpdate = networkAreaDiagramService.getNetworkAreaDiagramConfig(nadConfigId);
-        assertEquals(2, nadConfigDtoPostUpdate.getPositions().size());
-        Optional<NadVoltageLevelPositionInfos> vl2PositionPostUpdate = nadConfigDtoPostUpdate.getPositions().stream()
-                .filter(pos -> "VL2".equals(pos.getVoltageLevelId()))
-                .findFirst();
-        assertTrue(vl2PositionPostUpdate.isPresent());
-        Optional<NadVoltageLevelPositionInfos> vl1PositionPostUpdate = nadConfigDtoPostUpdate.getPositions().stream()
-                .filter(pos -> "VL1".equals(pos.getVoltageLevelId()))
-                .findFirst();
-        assertTrue(vl1PositionPostUpdate.isPresent());
-
-        assertEquals(5.8, vl1PositionPostUpdate.get().getXPosition(), 0.001); // Should have been updated
-        assertEquals(2.0, vl2PositionPostUpdate.get().getXPosition(), 0.001); // Should not have changed
     }
 
     @Test

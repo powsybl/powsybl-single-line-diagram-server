@@ -30,6 +30,9 @@ public class NadConfigEntity extends AbstractManuallyAssignedIdentifierEntity<UU
         this.voltageLevelIds.addAll(origin.getVoltageLevelIds());
         this.positions = new ArrayList<>();
         origin.getPositions().forEach(position -> this.positions.add(new NadVoltageLevelPositionEntity(position)));
+        this.filterUuid = origin.getFilterUuid();
+        this.filterName = origin.getFilterName();
+        this.voltageLevelToOmitIds = new HashSet<>(origin.getVoltageLevelToOmitIds());
     }
 
     @Id
@@ -42,24 +45,42 @@ public class NadConfigEntity extends AbstractManuallyAssignedIdentifierEntity<UU
             joinColumns = @JoinColumn(name = "nad_config_entity_id"),
             indexes = @Index(name = "nad_config_voltage_level_index", columnList = "nad_config_entity_id")
     )
+    @Column(nullable = false)
     @Builder.Default
     private Set<String> voltageLevelIds = new HashSet<>();
 
     @Column(name = "scalingFactor")
     private Integer scalingFactor;
 
-    @OneToMany(cascade = CascadeType.ALL)
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "nad_config_id")
     @Builder.Default
     private List<NadVoltageLevelPositionEntity> positions = new ArrayList<>();
 
+    @Column(name = "filterUuid")
+    private UUID filterUuid;
+
+    // Kept, so that the filter can still be named once it is deleted
+    @Column(name = "filterName")
+    private String filterName;
+
+    @ElementCollection
+    @CollectionTable(name = "nadConfigVoltageLevelToOmit",
+            joinColumns = @JoinColumn(name = "nad_config_entity_id", foreignKey = @ForeignKey(name = "nad_config_voltage_level_to_omit_nad_config_fk"))
+    )
+    @Column(nullable = false)
+    @Builder.Default
+    private Set<String> voltageLevelToOmitIds = new HashSet<>();
+
     public NadConfigInfos toDto() {
-        NadConfigInfos.NadConfigInfosBuilder nadConfigInfosBuilder = NadConfigInfos.builder();
-        nadConfigInfosBuilder.id(this.id)
-                .voltageLevelIds(this.voltageLevelIds)
-                .scalingFactor(this.scalingFactor)
+        return NadConfigInfos.builder()
+                .id(id)
+                .voltageLevelIds(new HashSet<>(voltageLevelIds))
+                .scalingFactor(scalingFactor)
+                .positions(positions.stream().map(NadVoltageLevelPositionEntity::toDto).toList())
+                .filterUuid(filterUuid)
+                .filterName(filterName)
+                .voltageLevelToOmitIds(new HashSet<>(voltageLevelToOmitIds))
                 .build();
-        nadConfigInfosBuilder.positions(this.positions.stream().map(NadVoltageLevelPositionEntity::toDto).toList());
-        return nadConfigInfosBuilder.build();
     }
 }

@@ -18,7 +18,6 @@ import java.util.*;
 @Getter
 @Setter
 public class NadRequestInfos {
-    private UUID nadConfigUuid;
     private UUID filterUuid;
     @Builder.Default
     private Set<String> voltageLevelIds = new HashSet<>();
@@ -26,6 +25,8 @@ public class NadRequestInfos {
     private Set<String> voltageLevelToExpandIds = new HashSet<>();
     @Builder.Default
     private Set<String> voltageLevelToOmitIds = new HashSet<>();
+    @Builder.Default
+    private List<NadVoltageLevelPositionInfos> positions = new ArrayList<>();
     private NadPositionsGenerationMode nadPositionsGenerationMode;
     private List<CurrentLimitViolationInfos> currentLimitViolationsInfos;
     @Builder.Default

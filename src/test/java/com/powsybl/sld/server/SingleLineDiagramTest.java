@@ -55,6 +55,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -415,7 +416,6 @@ class SingleLineDiagramTest {
         given(networkStoreService.getNetwork(testNetworkId, PreloadingStrategy.COLLECTION)).willReturn(createNetwork());
         given(networkStoreService.getNetwork(notFoundNetworkId, PreloadingStrategy.COLLECTION)).willThrow(new PowsyblException());
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("vlFr1A"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -439,7 +439,6 @@ class SingleLineDiagramTest {
         assertTrue(stringResult.contains("<?xml"));
 
         NadRequestInfos nadRequestInfosNotFound = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("ThisVlDoesNotExist"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -471,7 +470,6 @@ class SingleLineDiagramTest {
 
         NadRequestInfos nadRequestWithValidFilter = NadRequestInfos.builder()
                 .filterUuid(filterUuid)
-                .nadConfigUuid(null)
                 .voltageLevelIds(Collections.emptySet())
                 .voltageLevelToExpandIds(Collections.emptySet())
                 .voltageLevelToOmitIds(Collections.emptySet())
@@ -495,7 +493,6 @@ class SingleLineDiagramTest {
 
         NadRequestInfos invalidFilterNadRequestJson = NadRequestInfos.builder()
                 .filterUuid(filterUuidNotFound)
-                .nadConfigUuid(null)
                 .voltageLevelIds(Collections.emptySet())
                 .voltageLevelToExpandIds(Collections.emptySet())
                 .voltageLevelToOmitIds(Collections.emptySet())
@@ -511,171 +508,28 @@ class SingleLineDiagramTest {
     }
 
     @Test
-    void testNetworkAreaDiagramWithValidConfig() throws Exception {
+    void testNetworkAreaDiagramWithPositions() throws Exception {
         UUID networkUuid = UUID.randomUUID();
-        UUID validConfigUuid = UUID.randomUUID();
+        given(networkStoreService.getNetwork(networkUuid, PreloadingStrategy.COLLECTION)).willReturn(createNetwork());
 
-        NadConfigInfos validConfig = NadConfigInfos.builder()
-                .id(validConfigUuid)
-                .voltageLevelIds(Set.of("vlFr1A"))
-                .scalingFactor(0)
-                .positions(List.of())
-                .build();
+        String result = drawNetworkAreaDiagram(networkUuid, NadRequestInfos.builder()
+                .voltageLevelIds(Set.of("vlFr1A", "vlNotInNetwork"))
+                .positions(List.of(
+                        NadVoltageLevelPositionInfos.builder().voltageLevelId("vlFr1A")
+                                .xPosition(75416.26).yPosition(12326.69).xLabelPosition(846.1).yLabelPosition(791.1).build(),
+                        NadVoltageLevelPositionInfos.builder().voltageLevelId("vlNotInNetwork")
+                                .xPosition(1.5).yPosition(2.5).xLabelPosition(3.5).yLabelPosition(4.5).build()))
+                .nadPositionsGenerationMode(NadPositionsGenerationMode.GEOGRAPHICAL_COORDINATES)
+                .build());
 
-        given(networkStoreService.getNetwork(networkUuid, PreloadingStrategy.COLLECTION))
-                .willReturn(createNetwork());
-        given(nadConfigRepository.findWithVoltageLevelIdsById(validConfigUuid))
-                .willReturn(Optional.of(validConfig.toEntity()));
-
-        NadRequestInfos requestWithValidConfig = NadRequestInfos.builder()
-                .filterUuid(null)
-                .nadConfigUuid(validConfigUuid)
-                .voltageLevelIds(Collections.emptySet())
-                .voltageLevelToExpandIds(Collections.emptySet())
-                .voltageLevelToOmitIds(Collections.emptySet())
-                .nadPositionsGenerationMode(NadPositionsGenerationMode.AUTOMATIC)
-                .build();
-
-        ResultActions mockMvcResultActions = mvc.perform(post("/v1/network-area-diagram/{networkUuid}", networkUuid)
-                        .param("variantId", VARIANT_2_ID)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(requestWithValidConfig)))
-                .andExpect(request().asyncStarted());
-        MvcResult validResult = mvc.perform(asyncDispatch(mockMvcResultActions.andReturn()))
-                .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON_VALUE))
-                .andReturn();
-
-        String validResponseContent = validResult.getResponse().getContentAsString();
-
-        assertTrue(validResponseContent.contains("svg"));
-        assertTrue(validResponseContent.contains("metadata"));
-        assertTrue(validResponseContent.contains("additionalMetadata"));
-        assertTrue(validResponseContent.contains("<?xml"));
-    }
-
-    @Test
-    void testNetworkAreaDiagramWithPositionsFromNadConfig() throws Exception {
-        // The positions of the nad config are the ones used to draw the diagram
-        UUID networkUuid = UUID.randomUUID();
-        UUID validConfigUuid = UUID.randomUUID();
-
-        NadVoltageLevelPositionInfos positionFromConfig = NadVoltageLevelPositionInfos.builder()
-                .voltageLevelId("vlFr1A")
-                .xPosition(75416.26)
-                .yPosition(12326.69)
-                .xLabelPosition(846.1)
-                .yLabelPosition(791.1)
-                .build();
-        NadConfigInfos nadConfig = NadConfigInfos.builder()
-                .id(validConfigUuid)
-                .voltageLevelIds(Set.of("vlFr1A"))
-                .scalingFactor(0)
-                .positions(List.of(positionFromConfig))
-                .build();
-
-        given(networkStoreService.getNetwork(networkUuid, PreloadingStrategy.COLLECTION))
-                .willReturn(createNetwork());
-        given(nadConfigRepository.findWithVoltageLevelIdsById(validConfigUuid))
-                .willReturn(Optional.of(nadConfig.toEntity()));
-
-        NadRequestInfos requestWithPositionFromNadConfig = NadRequestInfos.builder()
-                .filterUuid(null)
-                .nadConfigUuid(validConfigUuid)
-                .voltageLevelIds(Collections.emptySet())
-                .voltageLevelToExpandIds(Collections.emptySet())
-                .voltageLevelToOmitIds(Collections.emptySet())
-                .nadPositionsGenerationMode(NadPositionsGenerationMode.AUTOMATIC)
-                .build();
-
-        ResultActions mockMvcResultActions = mvc.perform(post("/v1/network-area-diagram/{networkUuid}", networkUuid)
-                        .param("variantId", VARIANT_2_ID)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(requestWithPositionFromNadConfig)))
-                .andExpect(request().asyncStarted());
-        MvcResult result = mvc.perform(asyncDispatch(mockMvcResultActions.andReturn()))
-                .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON_VALUE))
-                .andReturn();
-
-        String resultContent = result.getResponse().getContentAsString();
-
-        assertTrue(resultContent.contains("75416.26")); // Positions from the nad config
-        assertTrue(resultContent.contains("12326.69"));
-        assertTrue(resultContent.contains("846.1"));
-        assertTrue(resultContent.contains("791.1"));
-    }
-
-    @Test
-    void testNetworkAreaDiagramWithConfigNeverFetchGeodata() throws Exception {
-        UUID networkUuid = UUID.randomUUID();
-        UUID nadConfigUuid = UUID.randomUUID();
-
-        NadConfigInfos nadConfig = NadConfigInfos.builder()
-                .id(nadConfigUuid)
-                .voltageLevelIds(Set.of("vlFr1A"))
-                .scalingFactor(0)
-                .positions(List.of())
-                .build();
-
-        given(networkStoreService.getNetwork(networkUuid, PreloadingStrategy.COLLECTION))
-                .willReturn(createNetwork());
-        given(nadConfigRepository.findWithVoltageLevelIdsById(nadConfigUuid))
-                .willReturn(Optional.of(nadConfig.toEntity()));
-
-        NadRequestInfos requestWithValidConfig = NadRequestInfos.builder()
-                .filterUuid(null)
-                .nadConfigUuid(nadConfigUuid)
-                .voltageLevelIds(Collections.emptySet())
-                .voltageLevelToExpandIds(Collections.emptySet())
-                .voltageLevelToOmitIds(Collections.emptySet())
-                .nadPositionsGenerationMode(NadPositionsGenerationMode.AUTOMATIC)
-                .build();
-
-        ResultActions mockMvcResultActions = mvc.perform(post("/v1/network-area-diagram/{networkUuid}", networkUuid)
-                        .param("variantId", VARIANT_2_ID)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(requestWithValidConfig)))
-                .andExpect(request().asyncStarted());
-        mvc.perform(asyncDispatch(mockMvcResultActions.andReturn()))
-                .andExpect(status().isOk()).andReturn();
-
+        // The positions given are used, the geographical ones are not fetched
+        assertTrue(result.contains("75416.26"));
+        assertTrue(result.contains("12326.69"));
+        assertTrue(result.contains("846.1"));
+        assertTrue(result.contains("791.1"));
         verify(geoDataService, times(0)).getSubstationsGraphics(any(), any(), any());
-    }
-
-    @Test
-    void testNetworkAreaDiagramWithInvalidConfig() throws Exception {
-        UUID networkUuid = UUID.randomUUID();
-        UUID configWithInvalidVlUuid = UUID.randomUUID();
-
-        NadConfigInfos configWithInvalidVl = NadConfigInfos.builder()
-                .id(configWithInvalidVlUuid)
-                .voltageLevelIds(Set.of("notFound"))
-                .scalingFactor(0)
-                .positions(List.of())
-                .build();
-
-        given(networkStoreService.getNetwork(networkUuid, PreloadingStrategy.COLLECTION))
-                .willReturn(createNetwork());
-        given(nadConfigRepository.findWithVoltageLevelIdsById(configWithInvalidVlUuid))
-                .willReturn(Optional.of(configWithInvalidVl.toEntity()));
-
-        NadRequestInfos requestWithValidConfig = NadRequestInfos.builder()
-                .filterUuid(null)
-                .nadConfigUuid(configWithInvalidVlUuid)
-                .voltageLevelIds(Collections.emptySet())
-                .voltageLevelToExpandIds(Collections.emptySet())
-                .voltageLevelToOmitIds(Collections.emptySet())
-                .nadPositionsGenerationMode(NadPositionsGenerationMode.AUTOMATIC)
-                .build();
-
-        ResultActions mockMvcResultActions = mvc.perform(post("/v1/network-area-diagram/{networkUuid}", networkUuid)
-                        .param("variantId", VARIANT_2_ID)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(requestWithValidConfig)))
-                .andExpect(request().asyncStarted());
-        mvc.perform(asyncDispatch(mockMvcResultActions.andReturn()))
-                .andExpect(status().isBadRequest()).andReturn();
+        // A voltage level missing from the network is left out, with its position
+        assertFalse(result.contains("vlNotInNetwork"));
     }
 
     @ParameterizedTest
@@ -693,19 +547,10 @@ class SingleLineDiagramTest {
                 .yLabelPosition(1.3)
                 .build();
 
-        NadConfigInfos validConfig = NadConfigInfos.builder()
-                .id(UUID.randomUUID())
-                .voltageLevelIds(Set.of("vlFr1A"))
-                .scalingFactor(0)
-                .positions(List.of(vlPositionInfos))
-                .build();
-
-        given(nadConfigRepository.findById(any())).willReturn(Optional.of(validConfig.toEntity()));
         given(nadVoltageLevelConfiguredPositionRepository.findAll()).willReturn(List.of(vlPositionInfos.toConfiguredPositionEntity()));
 
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
                 .filterUuid(null)
-                .nadConfigUuid(null)
                 .nadPositionsGenerationMode(nadPositionsGenerationMode)
                 .voltageLevelIds(Set.of("vlFr1A"))
                 .build();
@@ -750,7 +595,6 @@ class SingleLineDiagramTest {
         given(networkStoreService.getNetwork(testNetworkId, PreloadingStrategy.COLLECTION)).willReturn(createNetworkWithDepth());
 
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("vlFr1A"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -776,7 +620,6 @@ class SingleLineDiagramTest {
         given(networkStoreService.getNetwork(testNetworkId, PreloadingStrategy.COLLECTION)).willReturn(createNetworkWithDepth());
 
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("vlFr1A"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -800,7 +643,6 @@ class SingleLineDiagramTest {
         given(networkStoreService.getNetwork(testNetworkId, PreloadingStrategy.COLLECTION)).willReturn(createNetworkWithDepth());
 
         NadRequestInfos nadRequestInfosExtendedVl = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Collections.emptySet())
                 .voltageLevelToExpandIds(Set.of("vlFr1A"))
@@ -888,7 +730,6 @@ class SingleLineDiagramTest {
         given(networkStoreService.getNetwork(testNetworkId, PreloadingStrategy.COLLECTION)).willReturn(createNetwork());
 
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("vlFr3A"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -921,7 +762,6 @@ class SingleLineDiagramTest {
         given(networkStoreService.getNetwork(testNetworkId, PreloadingStrategy.COLLECTION)).willReturn(createNetwork());
 
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("vlFr3A"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -966,7 +806,6 @@ class SingleLineDiagramTest {
         baseVoltage2.setProfile(DiagramConstants.BASE_VOLTAGES_DEFAULT_PROFILE);
 
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("vlFr3A"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -1231,7 +1070,6 @@ class SingleLineDiagramTest {
         // First we test that the NAD contains 3 voltage levels (two come from the filter used)
         NadRequestInfos nadRequestNoOmition = NadRequestInfos.builder()
                 .filterUuid(filterUuid)
-                .nadConfigUuid(null)
                 .voltageLevelIds(Set.of("vlEs1B"))
                 .voltageLevelToExpandIds(Collections.emptySet())
                 .voltageLevelToOmitIds(Collections.emptySet())
@@ -1256,7 +1094,6 @@ class SingleLineDiagramTest {
         // Then we test that the omition system removes the voltage levels (even if they were initially in the filter)
         NadRequestInfos nadRequestWithOmition = NadRequestInfos.builder()
                 .filterUuid(filterUuid)
-                .nadConfigUuid(null)
                 .voltageLevelIds(Set.of("vlEs1B"))
                 .voltageLevelToExpandIds(Collections.emptySet())
                 .voltageLevelToOmitIds(Set.of("vlFr2A"))
@@ -1296,7 +1133,6 @@ class SingleLineDiagramTest {
         // then the omited VL would be added to the SVG.
         NadRequestInfos nadRequestWithOmitionAndExtension = NadRequestInfos.builder()
                 .filterUuid(filterUuid) // Adds vlFr1A, vlFr2A
-                .nadConfigUuid(null)
                 .voltageLevelIds(Set.of("vlEs1B")) // Adds vlEs1B
                 .voltageLevelToExpandIds(Set.of("vlFr1A")) // Adds vlFr2A (vlFr1A's neighour)
                 .voltageLevelToOmitIds(Set.of("vlFr2A"))
@@ -1328,7 +1164,6 @@ class SingleLineDiagramTest {
 
         Set vlIds = Set.of("vlFr1A", "vlFr1B", "vlFr2A");
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
-            .nadConfigUuid(null)
             .filterUuid(null)
             .voltageLevelIds(vlIds)
             .voltageLevelToExpandIds(Collections.emptySet())
@@ -1645,7 +1480,6 @@ class SingleLineDiagramTest {
         given(geoDataService.getSubstationsGraphics(testNetworkId, VARIANT_2_ID, List.of("subFr1"))).willReturn(toString(GEO_DATA_SUBSTATIONS));
 
         NadRequestInfos nadRequestInfos = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("vlFr1A", "vlNotFound1"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -1667,7 +1501,6 @@ class SingleLineDiagramTest {
         assertTrue(stringResult.contains("\"additionalMetadata\":{\"nbVoltageLevels\":1"));
 
         NadRequestInfos nadRequestInfosVlNotFound = NadRequestInfos.builder()
-                .nadConfigUuid(null)
                 .filterUuid(null)
                 .voltageLevelIds(Set.of("vlNotFound1", "vlNotFound2"))
                 .voltageLevelToExpandIds(Collections.emptySet())
@@ -1720,6 +1553,34 @@ class SingleLineDiagramTest {
 
     private static String toString(String resourceName) throws IOException {
         return new String(ByteStreams.toByteArray(Objects.requireNonNull(SingleLineDiagramTest.class.getResourceAsStream(resourceName))), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void testGetNetworkAreaDiagramConfig() throws Exception {
+        UUID configUuid = UUID.randomUUID();
+        String config = """
+            {
+              "id": "%s",
+              "voltageLevelIds": ["vlFr1A"],
+              "voltageLevelToOmitIds": ["vlFr2A"],
+              "scalingFactor": 100000,
+              "positions": [{"voltageLevelId": "vlFr1A", "xPosition": 1.5, "yPosition": 2.5, "xLabelPosition": 3.5, "yLabelPosition": 4.5}],
+              "filterUuid": "%s",
+              "filterName": "filter"
+            }""".formatted(configUuid, UUID.randomUUID());
+        given(nadConfigRepository.findWithVoltageLevelIdsById(configUuid))
+                .willReturn(Optional.of(objectMapper.readValue(config, NadConfigInfos.class).toEntity()));
+
+        // Strict: exactly the stored config, with no other field
+        mvc.perform(get("/v1/network-area-diagram/config/{nadConfigUuid}", configUuid))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json(config, JsonCompareMode.STRICT));
+
+        UUID unknownConfigUuid = UUID.randomUUID();
+        given(nadConfigRepository.findWithVoltageLevelIdsById(unknownConfigUuid)).willReturn(Optional.empty());
+        mvc.perform(get("/v1/network-area-diagram/config/{nadConfigUuid}", unknownConfigUuid))
+                .andExpect(status().isNotFound());
     }
 
     @Test

@@ -150,49 +150,36 @@ class NetworkAreaDiagramService {
         updateNadConfig(entity, nadConfigInfos);
     }
 
+    // The lists are changed in place, so that only what changed is written
     private void updateNadConfig(@NonNull NadConfigEntity entity, @NonNull NadConfigInfos nadConfigInfos) {
-        Optional.ofNullable(nadConfigInfos.getVoltageLevelIds()).ifPresent(voltageLevels ->
-            entity.setVoltageLevelIds(new HashSet<>(voltageLevels))
-        );
-        Optional.ofNullable(nadConfigInfos.getScalingFactor()).ifPresent(entity::setScalingFactor);
-
-        if (nadConfigInfos.getPositions() != null && !nadConfigInfos.getPositions().isEmpty()) {
-            updatePositions(entity, nadConfigInfos);
-        }
+        updateVoltageLevelIds(entity.getVoltageLevelIds(), nadConfigInfos.getVoltageLevelIds());
+        updateVoltageLevelIds(entity.getVoltageLevelToOmitIds(), nadConfigInfos.getVoltageLevelToOmitIds());
+        entity.setScalingFactor(nadConfigInfos.getScalingFactor());
+        entity.setFilterUuid(nadConfigInfos.getFilterUuid());
+        entity.setFilterName(nadConfigInfos.getFilterName());
+        updatePositions(entity.getPositions(), nadConfigInfos.getPositions());
     }
 
-    private void updatePositions(@NonNull NadConfigEntity entity, @NonNull NadConfigInfos nadConfigInfos) {
-        // Build two lookup maps in a single iteration for better performance.
-        Map<UUID, NadVoltageLevelPositionEntity> uuidPositionsMap = new HashMap<>();
-        Map<String, NadVoltageLevelPositionEntity> voltageLevelIdPositionsMap = new HashMap<>();
-        for (NadVoltageLevelPositionEntity position : entity.getPositions()) {
-            uuidPositionsMap.put(position.getId(), position);
-            voltageLevelIdPositionsMap.put(position.getVoltageLevelId(), position);
-        }
-
-        for (NadVoltageLevelPositionInfos info : nadConfigInfos.getPositions()) {
-            if ((info.getId() == null || !uuidPositionsMap.containsKey(info.getId())) && info.getVoltageLevelId() == null) {
-                throw new DiagramBusinessException(EQUIPMENT_NOT_FOUND, "Missing id or voltageLevelId");
-            }
-            if (voltageLevelIdPositionsMap.containsKey(info.getVoltageLevelId())) {
-                updateVoltageLevelPositions(voltageLevelIdPositionsMap.get(info.getVoltageLevelId()), info);
-            } else if (info.getId() != null && uuidPositionsMap.containsKey(info.getId())) {
-                updateVoltageLevelPositions(uuidPositionsMap.get(info.getId()), info);
-            } else {
-                NadVoltageLevelPositionEntity newPosition = info.toEntity();
-                entity.getPositions().add(newPosition);
-                // We add the newly added position to the map to ensure we don't try to create another position with the same voltageLevelId
-                voltageLevelIdPositionsMap.put(info.getVoltageLevelId(), newPosition);
-            }
-        }
+    private void updateVoltageLevelIds(@NonNull Set<String> voltageLevelIds, @NonNull Set<String> newVoltageLevelIds) {
+        voltageLevelIds.retainAll(newVoltageLevelIds);
+        voltageLevelIds.addAll(newVoltageLevelIds);
     }
 
-    private void updateVoltageLevelPositions(@NonNull NadVoltageLevelPositionEntity entity, @NonNull NadVoltageLevelPositionInfos nadVoltageLevelPositionInfos) {
-        Optional.ofNullable(nadVoltageLevelPositionInfos.getVoltageLevelId()).ifPresent(entity::setVoltageLevelId);
-        Optional.ofNullable(nadVoltageLevelPositionInfos.getXPosition()).ifPresent(entity::setXPosition);
-        Optional.ofNullable(nadVoltageLevelPositionInfos.getYPosition()).ifPresent(entity::setYPosition);
-        Optional.ofNullable(nadVoltageLevelPositionInfos.getXLabelPosition()).ifPresent(entity::setXLabelPosition);
-        Optional.ofNullable(nadVoltageLevelPositionInfos.getYLabelPosition()).ifPresent(entity::setYLabelPosition);
+    private void updatePositions(@NonNull List<NadVoltageLevelPositionEntity> entities, @NonNull List<NadVoltageLevelPositionInfos> positions) {
+        Map<String, NadVoltageLevelPositionInfos> newPositions = new HashMap<>();
+        positions.forEach(position -> newPositions.put(position.getVoltageLevelId(), position));
+
+        entities.removeIf(entity -> !newPositions.containsKey(entity.getVoltageLevelId()));
+        entities.forEach(entity -> updatePosition(entity, newPositions.get(entity.getVoltageLevelId())));
+        entities.forEach(entity -> newPositions.remove(entity.getVoltageLevelId()));
+        newPositions.values().forEach(position -> entities.add(position.toEntity()));
+    }
+
+    private void updatePosition(@NonNull NadVoltageLevelPositionEntity entity, @NonNull NadVoltageLevelPositionInfos position) {
+        entity.setXPosition(position.getXPosition());
+        entity.setYPosition(position.getYPosition());
+        entity.setXLabelPosition(position.getXLabelPosition());
+        entity.setYLabelPosition(position.getYLabelPosition());
     }
 
     @Transactional(readOnly = true)
@@ -237,9 +224,6 @@ class NetworkAreaDiagramService {
             filterVoltageLevelIds = getVoltageLevelIdsFromFilter(networkUuid, variantId, nadRequestInfos.getFilterUuid());
             nadGenerationContext.getVoltageLevelIds().addAll(filterVoltageLevelIds);
         }
-
-        // Add VLs from list
-        nadGenerationContext.getVoltageLevelIds().addAll(nadRequestInfos.getVoltageLevelIds());
 
         // Remove VLs from list
         nadGenerationContext.getVoltageLevelIds().removeAll(nadRequestInfos.getVoltageLevelToOmitIds());
@@ -287,11 +271,11 @@ class NetworkAreaDiagramService {
     }
 
     private NadGenerationContext initVoltageLevelsAndPositions(NadGenerationContext.NadGenerationContextBuilder nadGenerationContextBuilder, NadRequestInfos nadRequestInfos) {
-        if (nadRequestInfos.getNadConfigUuid() != null) { // Init from nad config
-            initFromNadConfig(nadGenerationContextBuilder, nadRequestInfos.getNadConfigUuid());
+        nadGenerationContextBuilder.voltageLevelIds(new HashSet<>(nadRequestInfos.getVoltageLevelIds()));
+        if (!nadRequestInfos.getPositions().isEmpty()) { // The positions given are kept, the voltage levels without one are placed around them
+            nadGenerationContextBuilder.positions(nadRequestInfos.getPositions());
             nadGenerationContextBuilder.nadPositionsGenerationMode(NadPositionsGenerationMode.AUTOMATIC);
-        } else { // Init from list, the positions are generated
-            nadGenerationContextBuilder.voltageLevelIds(new HashSet<>(nadRequestInfos.getVoltageLevelIds()));
+        } else {
             nadGenerationContextBuilder.nadPositionsGenerationMode(nadRequestInfos.getNadPositionsGenerationMode());
             if (nadRequestInfos.getNadPositionsGenerationMode() == NadPositionsGenerationMode.CONFIGURED) {
                 initFromConfiguredPositions(nadGenerationContextBuilder);
@@ -341,13 +325,6 @@ class NetworkAreaDiagramService {
         }
 
         nadGenerationContext.setNadParameters(nadParameters);
-    }
-
-    private void initFromNadConfig(NadGenerationContext.NadGenerationContextBuilder nadGenerationContextBuilder, UUID nadConfigUuid) {
-        NadConfigInfos nadConfigInfos = getNetworkAreaDiagramConfig(nadConfigUuid);
-        nadGenerationContextBuilder.voltageLevelIds(new HashSet<>(nadConfigInfos.getVoltageLevelIds()));
-        nadGenerationContextBuilder.positions(new ArrayList<>(nadConfigInfos.getPositions()));
-        nadGenerationContextBuilder.scalingFactor(nadConfigInfos.getScalingFactor());
     }
 
     private void initFromConfiguredPositions(NadGenerationContext.NadGenerationContextBuilder nadGenerationContextBuilder) {

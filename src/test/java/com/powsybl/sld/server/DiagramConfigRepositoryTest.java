@@ -76,6 +76,6 @@ class DiagramConfigRepositoryTest {
 
         SQLStatementCountValidator.reset();
         nadConfigRepository.delete(entity);
-        assertRequestsCount(5, 0, 1, 4);
+        assertRequestsCount(6, 0, 1, 4);
     }
 }
